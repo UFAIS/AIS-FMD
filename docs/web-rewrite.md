@@ -1,6 +1,6 @@
 # The web rewrite: moving off Streamlit
 
-Status: started 2026-12-10. Owner: Mason (treasurer). The work is done by Claude.
+Status: started 2026-12-10, set-up decisions made 2026-12-21. Owner: Mason (treasurer). The work is done by Claude.
 
 ## Decision
 
@@ -44,32 +44,52 @@ Why the same repository and not a new one or a fork:
 
 - `web` is the long-lived branch for the rewrite, cut from `staging`. Work lands on `web` through PRs. Merge
   `staging` into `web` often, so fixes to the domain code reach the new site.
-- Anything that changes `ais_fmd/` (shared code) goes to `staging` first, through its own PR, because it also
-  changes the live Streamlit app. `web/` changes never affect the Streamlit app.
-- The new site reads **FMD Staging** (`fwvrnluxkechvhitsgyu`) until cutover, never live. The guard in
-  `web/data.py` refuses any other Supabase project, like the prototypes' guard did.
-- Hosting: decide in phase 0 with Mason, on a free plan owned by the treasury Google account, and check the
-  plan's current terms first. Candidates: Vercel (FastAPI runs as a Python function, a preview per branch;
-  the Hobby plan is for non-commercial use), Google Cloud Run (free monthly allowance, needs a billing account),
-  Render (free, but sleeps after 15 minutes idle and is slow to wake). Prefer one where a branch deploy can read
-  FMD Staging and the production deploy reads live, so staging needs no second setup.
+- Prefer adapters in `web/` over edits to `ais_fmd/` (shared code). When a shared change can't be avoided, keep
+  it backward-compatible and open it as its own PR into `staging`, because it also changes the live Streamlit
+  app. Carry the same commit on `web` so the rewrite isn't blocked, and list it for Mason. `web/` changes never
+  affect the Streamlit app.
+- The new site uses **FMD Staging** (`fwvrnluxkechvhitsgyu`) until cutover, never live: it reads it from phase 0
+  and writes to it from phase 2. The guard in `web/data.py` refuses any other Supabase project. Mason pastes the
+  staging key into `web/.env` (and into the host) himself. With no key, the site falls back to sample data.
+- **Hosting: Vercel**, the free Hobby plan, in an account Mason creates with the treasury Google account
+  (decided 2026-12-21). Branch previews read FMD Staging. The production environment gets no database secrets
+  until cutover. Phase 0 confirms on Vercel's site that the current Python limits still fit, and writes
+  `web/DEPLOY.md`: the settings and the names of the secrets Mason pastes, never their values.
+
+## How the work is run (decided 2026-12-21)
+
+- Claude keeps going phase after phase without waiting for a review. One PR per phase into `web` (per page for
+  the big pages). When CI is green, Claude squash-merges it into `web` itself and starts the next one.
+- Claude never merges into `staging` or `main`, and never opens a PR into `main`.
+- Mason looks at the running preview whenever he likes. What he asks for goes to the top of the list.
+- The parity table below is the running record. Every PR updates it.
 
 ## Phases
 
 0. **Foundation.** `web/` app skeleton, layout and navigation, design tokens from `ais_fmd/ui/theme.py`, a
    request-scoped identity and role gate, Google sign-in plus the shared treasury password (the same two paths
-   as `auth.login_gate`), the staging guard, a test client in pytest, and a host. Deploy a preview that reads
-   FMD Staging.
+   as `auth.login_gate`), the staging guard, FastAPI test-client tests running in CI, and the Vercel preview.
 1. **Read-only pages:** Home, Dues, Transactions (list), My Committee, Reports, Alerts & Data Quality,
    Reconciliation, Audit log, Runbook.
 2. **Pages that write:** the Transactions review and confirm flow, Review Queue, Import Statement, Dues checks,
    Roster, Officer Access, Settings, Treasury, My Plan, Planner.
 3. **Events hub:** Calendar, Plan (the prototype's planner is the starting point), Charges (the charge map).
-4. **Assistant.**
-5. **Parity check and cutover** (below).
+4. **Assistant.** The model stays off on staging (`AIS_FMD_LLM_ENABLED=0`); test with a fake.
+5. **Parity check:** every row of the parity table, every role, against the Streamlit app on the same data.
+6. **A richer semester planner:** a whole-semester view and a week view next to the month, dragging across
+   months, and one saved plan per committee that the VP and the treasurer both see and edit.
+7. **A fresh visual design:** two or three directions, each shown on the same real pages (Home, Transactions,
+   Plan) for Mason to choose from. Nothing is restyled until he picks one.
+8. **Cutover** (checklist below).
 
-Each page is done when it does everything its Streamlit page does, for every role (Member, Officer/VP,
-President, Treasurer), with tests, and Mason has looked at it.
+Built into every page from the start, because they cost nothing extra here:
+
+- **Real tables:** server-side sort and filter, wrapped text, sticky headers, links in cells, totals rows.
+- **Phone layouts:** every page usable at 390px wide; wide tables become stacked rows.
+- URLs that hold filters, tabs and months. Keyboard access and visible focus.
+
+A page is done when it does everything its Streamlit page does, for every role (Member, Officer/VP, President,
+Treasurer), with tests. Mason's look comes when he has time; it doesn't hold up the next page.
 
 ## Rules that do not change
 
